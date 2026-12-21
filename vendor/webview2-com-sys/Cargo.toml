@@ -1,0 +1,33 @@
+[package]
+edition = "2021"
+rust-version = "1.61"
+name = "webview2-com-sys"
+version = "0.33.0"
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "Bindings generated with the windows crate for the WebView2 COM APIs (with pure-Rust loader)"
+license = "MIT"
+
+[lib]
+name = "webview2_com_sys"
+path = "src/lib.rs"
+
+[dependencies.windows]
+version = "0.58"
+features = [
+    "implement",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_Variant",
+    "Win32_System_WinRT",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[dependencies.windows-core]
+version = "0.58"

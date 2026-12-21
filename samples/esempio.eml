@@ -1,0 +1,92 @@
+From: "Amministrazione Esempio S.r.l." <amministrazione@esempio.it>
+To: "Marco Rossi" <marco@esempio.it>
+Cc: "Archivio" <archivio@esempio.it>
+Subject: =?UTF-8?B?UmlzaWNvbnRybyBwcmF0aWNhIC0gQWxsZWdhdGkgZSBkb2N1bWVudGk=?=
+Date: Sat, 12 Dec 2026 11:30:00 +0100
+Message-ID: <esempio-20261212-001@esempio.it>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BOUNDARY_MIXED_001"
+
+--BOUNDARY_MIXED_001
+Content-Type: multipart/related; boundary="BOUNDARY_REL_001"
+
+--BOUNDARY_REL_001
+Content-Type: multipart/alternative; boundary="BOUNDARY_ALT_001"
+
+--BOUNDARY_ALT_001
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Gentile Marco,
+
+in allegato trovi il riepilogo della pratica e il messaggio originale ricevuto via posta certificata.
+
+Puoi salvare i singoli allegati oppure utilizzare il pulsante "Salva tutti" nella barra laterale a destra.
+
+Cordiali saluti,
+Amministrazione Esempio S.r.l.
+
+--BOUNDARY_ALT_001
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+<!DOCTYPE html>
+<html>
+<body style="font-family: Segoe UI, sans-serif; color: #1e293b; line-height: 1.6;">
+  <div style="max-width: 640px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 24px;">
+    <div style="display:flex; align-items:center; gap:12px; margin-bottom:16px;">
+      <img src="cid:badge-esempio@esempio.it" alt="Logo" width="32" height="32" style="border-radius:6px;" />
+      <h2 style="margin:0; color:#1d4ed8;">Riepilogo Pratica #2026-42</h2>
+    </div>
+    <p>Gentile <strong>Marco</strong>,</p>
+    <p>in allegato trovi il riepilogo della pratica e il messaggio EML annidato di esempio.</p>
+    <ul>
+      <li><strong>riepilogo.txt</strong> &mdash; note testuali della pratica</li>
+      <li><strong>dati.csv</strong> &mdash; tabella di esempio esportabile</li>
+      <li><strong>messaggio_originale.eml</strong> &mdash; email annidata visualizzabile direttamente nell'app</li>
+    </ul>
+    <p style="margin-top:20px; color:#475569;">Cordiali saluti,<br/><strong>Amministrazione Esempio S.r.l.</strong></p>
+  </div>
+</body>
+</html>
+
+--BOUNDARY_ALT_001--
+
+--BOUNDARY_REL_001
+Content-Type: image/png; name="badge.png"
+Content-Transfer-Encoding: base64
+Content-ID: <badge-esempio@esempio.it>
+Content-Disposition: inline; filename="badge.png"
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==
+
+--BOUNDARY_REL_001--
+
+--BOUNDARY_MIXED_001
+Content-Type: text/plain; charset="utf-8"; name="riepilogo.txt"
+Content-Disposition: attachment; filename="riepilogo.txt"
+Content-Transfer-Encoding: base64
+
+UmllcGlsb2dvIHByYXRpY2EgIzIwMjYtNDINCi0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0NCkRhdGE6IDEyLzEyLzIwMjYNClN0YXRvOiBBcHByb3ZhdGENCk5vdGU6IFF1ZXN0byDDqCB1biBhbGxlZ2F0byBkaSBlc2VtcGlvLg==
+
+--BOUNDARY_MIXED_001
+Content-Type: text/csv; charset="utf-8"; name="dati.csv"
+Content-Disposition: attachment; filename="dati.csv"
+Content-Transfer-Encoding: base64
+
+Vm9jZSxRdWFudGl0YSxJbXBvcnRvDQpDb25zdWxlbnphLDEsMTUwLjAwDQpMaWNlbnphIHNvZnR3YXJlLDIsODAuMDANClRvdGFsZSwzLDMxMC4wMA==
+
+--BOUNDARY_MIXED_001
+Content-Type: message/rfc822; name="messaggio_originale.eml"
+Content-Disposition: attachment; filename="messaggio_originale.eml"
+
+From: "Mittente Certificato" <mittente@pec.esempio.it>
+To: "Amministrazione Esempio S.r.l." <amministrazione@esempio.it>
+Subject: Conferma ricezione pratica #2026-42
+Date: Fri, 11 Dec 2026 16:45:00 +0100
+Content-Type: text/plain; charset="utf-8"
+
+Questo è il contenuto dell'email EML annidata (come il file postacert.eml di una PEC).
+Puoi tornare all'email principale cliccando il pulsante in alto a sinistra!
+
+--BOUNDARY_MIXED_001--
