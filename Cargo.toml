@@ -28,6 +28,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_Foundation",
     "Win32_System_Registry",
+    "Win32_Networking_WinHttp",
 ] }
 
 [patch.crates-io]

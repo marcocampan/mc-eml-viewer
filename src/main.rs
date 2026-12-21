@@ -1,10 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod eml;
+mod updates;
 
 use eml::{
     parse_eml_bytes, parse_eml_file, save_all_attachments_to_dir, save_attachment_to_path,
     unique_destination_path, LoadedEmail, ParsedEmailView,
+};
+use updates::{
+    app_data_dir, check_for_updates, load_settings, save_settings, AppSettings, UpdateCheckResult,
 };
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -32,6 +36,8 @@ enum IpcCommand {
     RevealPath { path: String },
     AssociateEml,
     OpenDefaultAppsSettings,
+    SetSettings { check_updates_on_startup: bool },
+    CheckUpdatesNow,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -62,6 +68,7 @@ enum UserEvent {
     FilesDropped(Vec<PathBuf>),
     FilesPicked(Vec<PathBuf>),
     Toast(ToastPayload),
+    UpdateChecked(UpdateCheckResult),
 }
 
 struct AppState {
@@ -71,6 +78,7 @@ struct AppState {
     active_file_path: Option<String>,
     email_stack: Vec<LoadedEmail>,
     preview_temp_dir: PathBuf,
+    settings: AppSettings,
 }
 
 impl AppState {
@@ -86,6 +94,7 @@ impl AppState {
             active_file_path: None,
             email_stack: Vec::new(),
             preview_temp_dir,
+            settings: load_settings(),
         }
     }
 
@@ -231,6 +240,9 @@ fn main() {
                 UserEvent::Toast(toast) => {
                     send_toast(&webview, &toast);
                 }
+                UserEvent::UpdateChecked(result) => {
+                    send_update_result(&webview, &result);
+                }
                 UserEvent::IpcMessage(raw_json) => {
                     match serde_json::from_str::<IpcCommand>(&raw_json) {
                         Ok(cmd) => {
@@ -265,9 +277,17 @@ fn handle_ipc(
     match cmd {
         IpcCommand::Ready => {
             state.ui_ready = true;
+            send_settings(webview, &state.settings);
             if !state.pending_cli_files.is_empty() {
                 let files = std::mem::take(&mut state.pending_cli_files);
                 handle_open_paths(state, webview, window, files);
+            }
+            if state.settings.check_updates_on_startup {
+                let proxy = proxy.clone();
+                std::thread::spawn(move || {
+                    let result = check_for_updates(false);
+                    let _ = proxy.send_event(UserEvent::UpdateChecked(result));
+                });
             }
         }
         IpcCommand::OpenFileDialog => {
@@ -486,6 +506,31 @@ fn handle_ipc(
         IpcCommand::OpenDefaultAppsSettings => {
             let _ = shell_open_target("ms-settings:defaultapps");
         }
+        IpcCommand::SetSettings {
+            check_updates_on_startup,
+        } => {
+            state.settings.check_updates_on_startup = check_updates_on_startup;
+            if let Err(err) = save_settings(&state.settings) {
+                send_toast(
+                    webview,
+                    &ToastPayload {
+                        message: err,
+                        kind: "error".into(),
+                        action_label: None,
+                        action_path: None,
+                    },
+                );
+            } else {
+                send_settings(webview, &state.settings);
+            }
+        }
+        IpcCommand::CheckUpdatesNow => {
+            let proxy = proxy.clone();
+            std::thread::spawn(move || {
+                let result = check_for_updates(true);
+                let _ = proxy.send_event(UserEvent::UpdateChecked(result));
+            });
+        }
     }
 }
 
@@ -566,6 +611,24 @@ fn send_toast(webview: &WebView, toast: &ToastPayload) {
     }
 }
 
+fn send_settings(webview: &WebView, settings: &AppSettings) {
+    if let Ok(json) = serde_json::to_string(settings) {
+        let script = format!("window.__emlApp && window.__emlApp.setSettings({});", json);
+        let _ = webview.evaluate_script(&script);
+    }
+}
+
+fn send_update_result(webview: &WebView, result: &UpdateCheckResult) {
+    if let Ok(json) = serde_json::to_string(result) {
+        let safe_json = json.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029");
+        let script = format!(
+            "window.__emlApp && window.__emlApp.onUpdateResult({});",
+            safe_json
+        );
+        let _ = webview.evaluate_script(&script);
+    }
+}
+
 fn is_internal_webview_url(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     lower.starts_with("about:")
@@ -576,10 +639,7 @@ fn is_internal_webview_url(url: &str) -> bool {
 }
 
 fn webview_data_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("MC-EML-Viewer").join("WebView2");
+    let dir = app_data_dir().join("WebView2");
     let _ = fs::create_dir_all(&dir);
     dir
 }

@@ -227,6 +227,91 @@
     display: flex;
   }
 
+  /* Update notification banner */
+  .update-bar {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 16px;
+    background: var(--success-soft);
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+
+  .update-bar.visible {
+    display: flex;
+  }
+
+  .update-bar-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--success);
+    flex-shrink: 0;
+  }
+
+  .update-bar-text {
+    flex: 1;
+  }
+
+  /* Settings toggle row */
+  .setting-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 13px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+  }
+
+  .setting-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .setting-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .setting-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 3px;
+    line-height: 1.4;
+  }
+
+  .setting-checkbox {
+    width: 17px;
+    height: 17px;
+    margin-top: 2px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .update-status-box {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .update-status-box.ok { color: var(--success); }
+  .update-status-box.err { color: var(--danger); }
+
   /* Empty state */
   .empty-state {
     flex: 1;
@@ -1033,10 +1118,22 @@
       <svg id="icon-theme" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
     </button>
 
+    <button class="btn btn-icon" id="btn-settings" title="Impostazioni">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+    </button>
+
     <button class="btn btn-icon" id="btn-info" title="Informazioni su MC - EML Viewer">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
     </button>
   </header>
+
+  <!-- Update notification banner -->
+  <div class="update-bar" id="update-bar">
+    <span class="update-bar-dot" aria-hidden="true"></span>
+    <span class="update-bar-text" id="update-bar-text"></span>
+    <button class="btn btn-primary btn-sm" id="btn-download-update">Scarica aggiornamento</button>
+    <button class="btn btn-sm" id="btn-dismiss-update" title="Chiudi avviso">✕</button>
+  </div>
 
   <!-- Nested email breadcrumb -->
   <div class="nested-bar" id="nested-bar">
@@ -1141,6 +1238,35 @@
 <!-- Toasts -->
 <div class="toast-container" id="toast-container"></div>
 
+<!-- Settings Modal -->
+<div class="modal-backdrop" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+  <div class="modal-card">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <div class="modal-title" id="settings-modal-title">Impostazioni</div>
+      </div>
+    </div>
+
+    <label class="setting-row" for="chk-auto-update">
+      <div class="setting-info">
+        <div class="setting-title">Controlla aggiornamenti all'avvio dell'app</div>
+        <div class="setting-desc">Verifica in background su GitHub se è disponibile una versione più recente di MC - EML Viewer.</div>
+      </div>
+      <input type="checkbox" class="setting-checkbox" id="chk-auto-update" checked />
+    </label>
+
+    <div class="update-status-box" id="update-status-box">
+      <span id="update-status-text">Versione installata: v__APP_VERSION__</span>
+      <button class="btn btn-sm" id="btn-check-updates">Controlla ora</button>
+    </div>
+
+    <div class="modal-footer">
+      <button class="btn" id="btn-settings-associate">Associa ai file .eml</button>
+      <button class="btn btn-primary" id="btn-close-settings">Chiudi</button>
+    </div>
+  </div>
+</div>
+
 <!-- Info Modal -->
 <div class="modal-backdrop" id="info-modal" role="dialog" aria-modal="true" aria-labelledby="info-modal-title">
   <div class="modal-card">
@@ -1217,6 +1343,18 @@
     btnToggleAttCount: document.getElementById('btn-toggle-att-count'),
     btnPrint: document.getElementById('btn-print'),
     btnTheme: document.getElementById('btn-theme'),
+    btnSettings: document.getElementById('btn-settings'),
+    settingsModal: document.getElementById('settings-modal'),
+    btnCloseSettings: document.getElementById('btn-close-settings'),
+    btnSettingsAssociate: document.getElementById('btn-settings-associate'),
+    chkAutoUpdate: document.getElementById('chk-auto-update'),
+    updateStatusBox: document.getElementById('update-status-box'),
+    updateStatusText: document.getElementById('update-status-text'),
+    btnCheckUpdates: document.getElementById('btn-check-updates'),
+    updateBar: document.getElementById('update-bar'),
+    updateBarText: document.getElementById('update-bar-text'),
+    btnDownloadUpdate: document.getElementById('btn-download-update'),
+    btnDismissUpdate: document.getElementById('btn-dismiss-update'),
     btnInfo: document.getElementById('btn-info'),
     infoModal: document.getElementById('info-modal'),
     btnCloseInfo: document.getElementById('btn-close-info'),
@@ -1683,9 +1821,37 @@
   // Wire UI events
   els.btnOpen.addEventListener('click', () => post({ action: 'open_file_dialog' }));
   els.btnOpenEmpty.addEventListener('click', () => post({ action: 'open_file_dialog' }));
+  let latestReleaseUrl = 'https://github.com/marcocampan/mc-eml-viewer/releases/latest';
+
   els.btnAssociate.addEventListener('click', () => post({ action: 'associate_eml' }));
   els.btnAssociateEmpty.addEventListener('click', () => post({ action: 'associate_eml' }));
   els.btnTheme.addEventListener('click', toggleTheme);
+
+  els.btnSettings.addEventListener('click', () => els.settingsModal.classList.add('open'));
+  els.btnCloseSettings.addEventListener('click', () => els.settingsModal.classList.remove('open'));
+  els.settingsModal.addEventListener('click', (e) => {
+    if (e.target === els.settingsModal) els.settingsModal.classList.remove('open');
+  });
+  els.chkAutoUpdate.addEventListener('change', (e) => {
+    post({ action: 'set_settings', check_updates_on_startup: !!e.target.checked });
+  });
+  els.btnCheckUpdates.addEventListener('click', () => {
+    els.btnCheckUpdates.disabled = true;
+    els.updateStatusBox.className = 'update-status-box';
+    els.updateStatusText.textContent = 'Controllo aggiornamenti su GitHub...';
+    post({ action: 'check_updates_now' });
+  });
+  els.btnSettingsAssociate.addEventListener('click', () => {
+    els.settingsModal.classList.remove('open');
+    post({ action: 'associate_eml' });
+  });
+  els.btnDownloadUpdate.addEventListener('click', () => {
+    post({ action: 'open_external_url', url: latestReleaseUrl });
+  });
+  els.btnDismissUpdate.addEventListener('click', () => {
+    els.updateBar.classList.remove('visible');
+  });
+
   els.btnInfo.addEventListener('click', () => els.infoModal.classList.add('open'));
   els.btnCloseInfo.addEventListener('click', () => els.infoModal.classList.remove('open'));
   els.infoModal.addEventListener('click', (e) => {
@@ -1799,7 +1965,9 @@
       e.preventDefault();
       if (state.email) els.btnPrint.click();
     } else if (e.key === 'Escape') {
-      if (els.infoModal.classList.contains('open')) {
+      if (els.settingsModal.classList.contains('open')) {
+        els.settingsModal.classList.remove('open');
+      } else if (els.infoModal.classList.contains('open')) {
         els.infoModal.classList.remove('open');
       } else if (els.rawHeadersDrawer.classList.contains('open')) {
         els.rawHeadersDrawer.classList.remove('open');
@@ -1834,6 +2002,39 @@
     },
     toast(payload) {
       showToast(payload.message, payload.kind || 'info', payload.action_label || null, payload.action_path || null);
+    },
+    setSettings(settings) {
+      if (settings && typeof settings.check_updates_on_startup === 'boolean') {
+        els.chkAutoUpdate.checked = settings.check_updates_on_startup;
+      }
+    },
+    onUpdateResult(result) {
+      els.btnCheckUpdates.disabled = false;
+      if (result.release_url) {
+        latestReleaseUrl = result.release_url;
+      }
+
+      if (result.status === 'update_available') {
+        els.updateBarText.innerHTML = `Nuova versione disponibile: <strong>v${escapeHtml(result.latest_version || '')}</strong> (attuale v${escapeHtml(result.current_version || '')})`;
+        els.updateBar.classList.add('visible');
+        els.updateStatusBox.className = 'update-status-box ok';
+        els.updateStatusText.textContent = result.message;
+        if (result.manual) {
+          showToast(result.message, 'success');
+        }
+      } else if (result.status === 'up_to_date') {
+        els.updateStatusBox.className = 'update-status-box ok';
+        els.updateStatusText.textContent = result.message;
+        if (result.manual) {
+          showToast(result.message, 'info');
+        }
+      } else {
+        els.updateStatusBox.className = 'update-status-box err';
+        els.updateStatusText.textContent = result.message;
+        if (result.manual) {
+          showToast(result.message, 'error');
+        }
+      }
     },
   };
 
