@@ -40,6 +40,7 @@ enum IpcCommand {
     CheckUpdatesNow,
     SetAlwaysOnTop { enabled: bool },
     OpenInMailClient,
+    CopyText { text: String, toast_message: Option<String> },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -593,6 +594,27 @@ fn handle_ipc(
                 },
                 Err(e) => ToastPayload {
                     message: e,
+                    kind: "error".into(),
+                    action_label: None,
+                    action_path: None,
+                },
+            };
+            send_toast(webview, &toast);
+        }
+        IpcCommand::CopyText {
+            text,
+            toast_message,
+        } => {
+            let toast = match copy_text_to_clipboard(&text) {
+                Ok(()) => ToastPayload {
+                    message: toast_message
+                        .unwrap_or_else(|| "Copiato negli appunti.".to_string()),
+                    kind: "success".into(),
+                    action_label: None,
+                    action_path: None,
+                },
+                Err(e) => ToastPayload {
+                    message: format!("Impossibile copiare negli appunti: {}", e),
                     kind: "error".into(),
                     action_label: None,
                     action_path: None,
@@ -1168,6 +1190,70 @@ fn read_reg_sz(
         RegCloseKey(hkey);
     }
     result
+}
+
+#[cfg(target_os = "windows")]
+fn copy_text_to_clipboard(text: &str) -> Result<(), String> {
+    use std::ptr;
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::System::DataExchange::{
+        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
+    };
+    use windows_sys::Win32::System::Memory::{
+        GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE,
+    };
+    use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let byte_len = wide.len() * std::mem::size_of::<u16>();
+
+    let mut opened = false;
+    for _ in 0..5 {
+        if unsafe { OpenClipboard(ptr::null_mut()) } != 0 {
+            opened = true;
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    if !opened {
+        return Err("Appunti momentaneamente occupati da un altro programma.".into());
+    }
+
+    let result = unsafe {
+        if EmptyClipboard() == 0 {
+            Err("EmptyClipboard fallito.".into())
+        } else {
+            let hmem = GlobalAlloc(GMEM_MOVEABLE, byte_len);
+            if hmem.is_null() {
+                Err("GlobalAlloc fallito.".into())
+            } else {
+                let ptr_mem = GlobalLock(hmem) as *mut u16;
+                if ptr_mem.is_null() {
+                    GlobalFree(hmem);
+                    Err("GlobalLock fallito.".into())
+                } else {
+                    ptr::copy_nonoverlapping(wide.as_ptr(), ptr_mem, wide.len());
+                    GlobalUnlock(hmem);
+                    if SetClipboardData(CF_UNICODETEXT as u32, hmem).is_null() {
+                        GlobalFree(hmem);
+                        Err("SetClipboardData fallito.".into())
+                    } else {
+                        Ok(())
+                    }
+                }
+            }
+        }
+    };
+
+    unsafe {
+        CloseClipboard();
+    }
+    result
+}
+
+#[cfg(not(target_os = "windows"))]
+fn copy_text_to_clipboard(_text: &str) -> Result<(), String> {
+    Err("Copia negli appunti supportata solo su Windows.".into())
 }
 
 #[cfg(test)]

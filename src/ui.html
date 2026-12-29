@@ -1583,8 +1583,11 @@
         chip.appendChild(e);
       }
       chip.addEventListener('click', () => {
-        navigator.clipboard?.writeText(a.address);
-        showToast(`Indirizzo copiato: ${a.address}`, 'info');
+        post({
+          action: 'copy_text',
+          text: a.address,
+          toast_message: `Indirizzo copiato: ${a.address}`,
+        });
       });
       frag.appendChild(chip);
     });
@@ -1939,8 +1942,11 @@
 
   els.btnCopyText.addEventListener('click', () => {
     if (state.email && state.email.text_body) {
-      navigator.clipboard?.writeText(state.email.text_body);
-      showToast('Testo dell\'email copiato negli appunti.', 'success');
+      post({
+        action: 'copy_text',
+        text: state.email.text_body,
+        toast_message: "Testo dell'email copiato negli appunti.",
+      });
     }
   });
 
