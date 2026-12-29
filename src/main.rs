@@ -38,6 +38,8 @@ enum IpcCommand {
     OpenDefaultAppsSettings,
     SetSettings { check_updates_on_startup: bool },
     CheckUpdatesNow,
+    SetAlwaysOnTop { enabled: bool },
+    OpenInMailClient,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -138,8 +140,8 @@ fn main() {
     let window = WindowBuilder::new()
         .with_title("MC - EML Viewer")
         .with_window_icon(window_icon)
-        .with_inner_size(LogicalSize::new(1180.0, 780.0))
-        .with_min_inner_size(LogicalSize::new(720.0, 500.0))
+        .with_inner_size(LogicalSize::new(800.0, 600.0))
+        .with_min_inner_size(LogicalSize::new(640.0, 460.0))
         .build(&event_loop)
         .expect("Impossibile creare la finestra principale");
 
@@ -531,6 +533,73 @@ fn handle_ipc(
                 let _ = proxy.send_event(UserEvent::UpdateChecked(result));
             });
         }
+        IpcCommand::SetAlwaysOnTop { enabled } => {
+            window.set_always_on_top(enabled);
+            let _ = webview.evaluate_script(&format!(
+                "window.__emlApp && window.__emlApp.setPinned({});",
+                if enabled { "true" } else { "false" }
+            ));
+        }
+        IpcCommand::OpenInMailClient => {
+            let Some(current) = state.current_email().cloned() else {
+                return;
+            };
+            let eml_path_res: Result<PathBuf, String> =
+                if let Some(ref existing) = current.view.file_path {
+                    let p = PathBuf::from(existing);
+                    if p.is_file() {
+                        Ok(p)
+                    } else {
+                        Err(format!("Il file '{}' non è più presente su disco.", existing))
+                    }
+                } else if let Some(ref raw) = current.nested_raw_bytes {
+                    fs::create_dir_all(&state.preview_temp_dir)
+                        .map_err(|e| format!("Errore creazione cartella temporanea: {}", e))
+                        .and_then(|_| {
+                            let safe_name = if current
+                                .view
+                                .source_label
+                                .to_ascii_lowercase()
+                                .ends_with(".eml")
+                            {
+                                current.view.source_label.clone()
+                            } else {
+                                format!("{}.eml", current.view.source_label)
+                            };
+                            let target =
+                                unique_destination_path(&state.preview_temp_dir, &safe_name);
+                            fs::write(&target, raw)
+                                .map_err(|e| format!("Impossibile preparare il file EML: {}", e))?;
+                            Ok(target)
+                        })
+                } else {
+                    Err("Nessun file EML disponibile da aprire.".into())
+                };
+
+            let toast = match eml_path_res {
+                Ok(eml_path) => match open_eml_in_mail_client(&eml_path, &current.view) {
+                    Ok(client_name) => ToastPayload {
+                        message: format!("Email aperta in {}.", client_name),
+                        kind: "success".into(),
+                        action_label: None,
+                        action_path: None,
+                    },
+                    Err(e) => ToastPayload {
+                        message: e,
+                        kind: "error".into(),
+                        action_label: None,
+                        action_path: None,
+                    },
+                },
+                Err(e) => ToastPayload {
+                    message: e,
+                    kind: "error".into(),
+                    action_label: None,
+                    action_path: None,
+                },
+            };
+            send_toast(webview, &toast);
+        }
     }
 }
 
@@ -771,6 +840,11 @@ fn register_eml_file_association() -> Result<String, String> {
 
 #[cfg(target_os = "windows")]
 fn shell_open_target(target: &str) -> Result<(), String> {
+    shell_execute_with_params(target, None)
+}
+
+#[cfg(target_os = "windows")]
+fn shell_execute_with_params(target: &str, params: Option<&str>) -> Result<(), String> {
     use std::ffi::OsStr;
     use std::os::windows::ffi::OsStrExt;
     use std::ptr;
@@ -785,13 +859,23 @@ fn shell_open_target(target: &str) -> Result<(), String> {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
+    let params_w: Option<Vec<u16>> = params.map(|p| {
+        OsStr::new(p)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    });
+    let params_ptr = params_w
+        .as_ref()
+        .map(|v| v.as_ptr())
+        .unwrap_or(ptr::null());
 
     let result = unsafe {
         ShellExecuteW(
             ptr::null_mut(),
             verb.as_ptr(),
             file.as_ptr(),
-            ptr::null(),
+            params_ptr,
             ptr::null(),
             SW_SHOWNORMAL,
         )
@@ -807,4 +891,302 @@ fn shell_open_target(target: &str) -> Result<(), String> {
 #[cfg(not(target_os = "windows"))]
 fn shell_open_target(_target: &str) -> Result<(), String> {
     Err("Apertura supportata solo su Windows".into())
+}
+
+#[cfg(target_os = "windows")]
+fn open_eml_in_mail_client(eml_path: &Path, view: &ParsedEmailView) -> Result<String, String> {
+    if let Some((client_name, exe_path)) = find_windows_mail_client() {
+        let exe_str = exe_path.display().to_string();
+        let exe_lower = exe_path
+            .file_name()
+            .map(|s| s.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+
+        let params = if exe_lower == "outlook.exe" {
+            format!("/eml \"{}\"", eml_path.display())
+        } else {
+            format!("\"{}\"", eml_path.display())
+        };
+
+        shell_execute_with_params(&exe_str, Some(&params))
+            .map_err(|e| format!("Impossibile avviare {}: {}", client_name, e))?;
+        return Ok(client_name);
+    }
+
+    // Fallback: apre una risposta mailto: se nessun client desktop (Thunderbird/Outlook/ecc.) è rilevato
+    let recipient = view
+        .reply_to
+        .first()
+        .or_else(|| view.from.first())
+        .map(|a| a.address.as_str())
+        .unwrap_or("");
+
+    let subject_clean = if view.subject.to_ascii_lowercase().starts_with("re:") {
+        view.subject.clone()
+    } else {
+        format!("Re: {}", view.subject)
+    };
+    let mailto = format!(
+        "mailto:{}?subject={}",
+        recipient,
+        percent_encode_query(&subject_clean)
+    );
+    shell_open_target(&mailto)
+        .map_err(|_| "Nessun client email desktop (es. Thunderbird o Outlook) trovato su questo PC.".to_string())?;
+    Ok("client email predefinito (mailto)".to_string())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn open_eml_in_mail_client(_eml_path: &Path, _view: &ParsedEmailView) -> Result<String, String> {
+    Err("Supportato solo su Windows".into())
+}
+
+fn percent_encode_query(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => {
+                out.push_str(&format!("%{:02X}", b));
+            }
+        }
+    }
+    out
+}
+
+fn extract_exe_from_command(cmd: &str) -> Option<PathBuf> {
+    let trimmed = cmd.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    let raw_exe = if let Some(rest) = trimmed.strip_prefix('"') {
+        rest.split('"').next()?.trim()
+    } else {
+        let lower = trimmed.to_ascii_lowercase();
+        if let Some(pos) = lower.find(".exe") {
+            trimmed[..pos + 4].trim()
+        } else {
+            trimmed.split_whitespace().next()?
+        }
+    };
+
+    if raw_exe.is_empty() {
+        return None;
+    }
+
+    let expanded = expand_basic_env_vars(raw_exe);
+    Some(PathBuf::from(expanded))
+}
+
+fn expand_basic_env_vars(input: &str) -> String {
+    let mut out = input.to_string();
+    for var in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA", "APPDATA", "SystemRoot"] {
+        if let Some(val) = std::env::var_os(var) {
+            let needle = format!("%{}%", var);
+            if let Some(idx) = out.to_ascii_lowercase().find(&needle.to_ascii_lowercase()) {
+                let end = idx + needle.len();
+                out.replace_range(idx..end, &val.to_string_lossy());
+            }
+        }
+    }
+    out
+}
+
+#[cfg(target_os = "windows")]
+fn find_windows_mail_client() -> Option<(String, PathBuf)> {
+    use windows_sys::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+
+    let current_exe_name = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()))
+        .unwrap_or_else(|| "mc-eml-viewer.exe".to_string());
+
+    let is_valid_client = |p: &Path| -> bool {
+        if !p.is_file() {
+            return false;
+        }
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default();
+        !name.is_empty() && name != current_exe_name && name != "eml-viewer.exe"
+    };
+
+    // 1. Preferenza diretta a Mozilla Thunderbird (se installato)
+    let thunderbird_reg_paths: &[(HKEY, &str, Option<&str>)] = &[
+        (
+            HKEY_LOCAL_MACHINE,
+            "SOFTWARE\\Clients\\Mail\\Mozilla Thunderbird\\shell\\open\\command",
+            None,
+        ),
+        (
+            HKEY_CURRENT_USER,
+            "Software\\Clients\\Mail\\Mozilla Thunderbird\\shell\\open\\command",
+            None,
+        ),
+        (
+            HKEY_LOCAL_MACHINE,
+            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\thunderbird.exe",
+            None,
+        ),
+        (
+            HKEY_CURRENT_USER,
+            "Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\thunderbird.exe",
+            None,
+        ),
+    ];
+
+    for (root, subkey, val_name) in thunderbird_reg_paths {
+        if let Some(cmd) = read_reg_sz(*root, subkey, *val_name) {
+            if let Some(exe) = extract_exe_from_command(&cmd) {
+                if is_valid_client(&exe) {
+                    return Some(("Mozilla Thunderbird".to_string(), exe));
+                }
+            }
+        }
+    }
+
+    for candidate in [
+        r"C:\Program Files\Mozilla Thunderbird\thunderbird.exe",
+        r"C:\Program Files (x86)\Mozilla Thunderbird\thunderbird.exe",
+    ] {
+        let p = PathBuf::from(candidate);
+        if is_valid_client(&p) {
+            return Some(("Mozilla Thunderbird".to_string(), p));
+        }
+    }
+
+    // 2. Client email predefinito registrato su Windows (Outlook, Betterbird, eM Client, ecc.)
+    for (root, base_key) in [
+        (HKEY_CURRENT_USER, "Software\\Clients\\Mail"),
+        (HKEY_LOCAL_MACHINE, "SOFTWARE\\Clients\\Mail"),
+    ] {
+        if let Some(client_name) = read_reg_sz(root, base_key, None) {
+            let cmd_key = format!("{}\\{}\\shell\\open\\command", base_key, client_name);
+            for check_root in [root, HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+                if let Some(cmd) = read_reg_sz(check_root, &cmd_key, None) {
+                    if let Some(exe) = extract_exe_from_command(&cmd) {
+                        if is_valid_client(&exe) {
+                            return Some((client_name, exe));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Fallback su Outlook / Betterbird nei percorsi App Paths
+    for (label, subkey) in [
+        (
+            "Microsoft Outlook",
+            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\OUTLOOK.EXE",
+        ),
+        (
+            "Betterbird",
+            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\betterbird.exe",
+        ),
+    ] {
+        if let Some(cmd) = read_reg_sz(HKEY_LOCAL_MACHINE, subkey, None) {
+            if let Some(exe) = extract_exe_from_command(&cmd) {
+                if is_valid_client(&exe) {
+                    return Some((label.to_string(), exe));
+                }
+            }
+        }
+    }
+
+    None
+}
+
+#[cfg(target_os = "windows")]
+fn read_reg_sz(
+    root: windows_sys::Win32::System::Registry::HKEY,
+    subkey: &str,
+    value_name: Option<&str>,
+) -> Option<String> {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, KEY_READ, REG_EXPAND_SZ, REG_SZ,
+    };
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    let subkey_w = to_wide(subkey);
+    let mut hkey: HKEY = ptr::null_mut();
+    let status = unsafe { RegOpenKeyExW(root, subkey_w.as_ptr(), 0, KEY_READ, &mut hkey) };
+    if status != 0 {
+        return None;
+    }
+
+    let val_w = value_name.map(to_wide);
+    let val_ptr = val_w.as_ref().map(|v| v.as_ptr()).unwrap_or(ptr::null());
+
+    let mut reg_type: u32 = 0;
+    let mut byte_len: u32 = 0;
+    let q1 = unsafe {
+        RegQueryValueExW(
+            hkey,
+            val_ptr,
+            ptr::null(),
+            &mut reg_type,
+            ptr::null_mut(),
+            &mut byte_len,
+        )
+    };
+
+    let result = if q1 == 0 && (reg_type == REG_SZ || reg_type == REG_EXPAND_SZ) && byte_len >= 2 {
+        let mut buf = vec![0u16; (byte_len as usize + 1) / 2];
+        let q2 = unsafe {
+            RegQueryValueExW(
+                hkey,
+                val_ptr,
+                ptr::null(),
+                &mut reg_type,
+                buf.as_mut_ptr() as *mut u8,
+                &mut byte_len,
+            )
+        };
+        if q2 == 0 {
+            let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+            let s = String::from_utf16_lossy(&buf[..end]).trim().to_string();
+            if s.is_empty() { None } else { Some(s) }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    unsafe {
+        RegCloseKey(hkey);
+    }
+    result
+}
+
+#[cfg(test)]
+mod main_tests {
+    use super::*;
+
+    #[test]
+    fn test_extract_exe_from_command() {
+        assert_eq!(
+            extract_exe_from_command(
+                "\"C:\\Program Files\\Mozilla Thunderbird\\thunderbird.exe\" -osint -compose \"%1\""
+            ),
+            Some(PathBuf::from(
+                "C:\\Program Files\\Mozilla Thunderbird\\thunderbird.exe"
+            ))
+        );
+        assert_eq!(
+            extract_exe_from_command("C:\\Tools\\mail.exe /open %1"),
+            Some(PathBuf::from("C:\\Tools\\mail.exe"))
+        );
+    }
 }

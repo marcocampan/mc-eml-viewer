@@ -37,6 +37,8 @@ Scarica l'eseguibile singolo portabile **`mc-eml-viewer.exe`** dalla pagina [**R
   - Pulsante integrato **"Associa .eml"** (registra il percorso dell'eseguibile in `HKCU`, senza privilegi di amministratore).
   - Icona multi-risoluzione ad alto contrasto per Esplora file.
   - Drag & Drop di uno o più file `.eml`, tema chiaro/scuro e scorciatoie (`Ctrl+O`, `Ctrl+Shift+S`, `Ctrl+P`, `Esc`).
+  - **Sempre in primo piano (Pin)**: blocca la finestra sopra PDF, DWG o altri documenti mentre consulti l'email.
+  - **Apri in client mail**: apre l'email corrente direttamente in Thunderbird (o nel client email predefinito di Windows) per rispondere al volo.
   - **Controllo aggiornamenti integrato**: verifica in background su GitHub Releases all'avvio (attivabile/disattivabile dal pulsante **Impostazioni ⚙️**) con notifica discreta e pulsante di download.
 
 ## Compilazione da sorgente

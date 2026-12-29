@@ -67,6 +67,7 @@ pub struct ParsedEmailView {
 pub struct LoadedEmail {
     pub view: ParsedEmailView,
     pub attachments: Vec<AttachmentData>,
+    pub nested_raw_bytes: Option<Vec<u8>>,
 }
 
 const MAX_RAW_PREVIEW_BYTES: usize = 256 * 1024;
@@ -246,6 +247,12 @@ pub fn parse_eml_bytes(
 
     let attachment_infos: Vec<AttachmentInfo> = attachments.iter().map(|a| a.info.clone()).collect();
 
+    let nested_raw_bytes = if file_path.is_none() {
+        Some(raw_bytes.to_vec())
+    } else {
+        None
+    };
+
     Ok(LoadedEmail {
         view: ParsedEmailView {
             source_label,
@@ -272,6 +279,7 @@ pub fn parse_eml_bytes(
             parse_time_ms,
         },
         attachments,
+        nested_raw_bytes,
     })
 }
 

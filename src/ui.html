@@ -164,6 +164,16 @@
     padding: 6px 8px;
   }
 
+  .btn-pin.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .btn-pin.active svg {
+    fill: currentColor;
+  }
+
   .segmented {
     display: inline-flex;
     background: var(--surface-subtle);
@@ -1054,7 +1064,33 @@
     to { opacity: 1; transform: translateY(0); }
   }
 
-  @media (max-width: 820px) {
+  @media (max-width: 880px) {
+    .toolbar {
+      padding: 8px 10px;
+      gap: 6px;
+    }
+    .brand {
+      font-size: 13.5px;
+      margin-right: 0;
+    }
+    .btn {
+      padding: 5px 8px;
+      font-size: 12px;
+      gap: 4px;
+    }
+    .btn-icon {
+      padding: 5px 7px;
+    }
+    .segmented button {
+      padding: 4px 7px;
+      font-size: 12px;
+    }
+    .attachments-pane {
+      width: 236px;
+    }
+  }
+
+  @media (max-width: 640px) {
     .workspace {
       flex-direction: column;
     }
@@ -1112,6 +1148,10 @@
     <button class="btn" id="btn-associate" title="Registra MC - EML Viewer per aprire i file .eml con doppio clic">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
       Associa .eml
+    </button>
+
+    <button class="btn btn-icon btn-pin" id="btn-pin" title="Mantieni finestra sempre in primo piano">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
     </button>
 
     <button class="btn btn-icon" id="btn-theme" title="Cambia tema chiaro/scuro">
@@ -1176,6 +1216,10 @@
         <div class="meta-grid" id="meta-grid"></div>
 
         <div class="header-actions">
+          <button class="btn btn-sm" id="btn-open-mail-client" title="Apri questa email in Thunderbird o nel client email di Windows per rispondere">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
+            Apri in client mail
+          </button>
           <button class="btn btn-sm" id="btn-headers">Intestazioni complete</button>
           <button class="btn btn-sm" id="btn-copy-text" style="display:none">Copia testo</button>
         </div>
@@ -1342,6 +1386,7 @@
     btnToggleAtt: document.getElementById('btn-toggle-att'),
     btnToggleAttCount: document.getElementById('btn-toggle-att-count'),
     btnPrint: document.getElementById('btn-print'),
+    btnPin: document.getElementById('btn-pin'),
     btnTheme: document.getElementById('btn-theme'),
     btnSettings: document.getElementById('btn-settings'),
     settingsModal: document.getElementById('settings-modal'),
@@ -1367,6 +1412,7 @@
     mailSubject: document.getElementById('mail-subject'),
     mailPerf: document.getElementById('mail-perf'),
     metaGrid: document.getElementById('meta-grid'),
+    btnOpenMailClient: document.getElementById('btn-open-mail-client'),
     btnHeaders: document.getElementById('btn-headers'),
     btnCopyText: document.getElementById('btn-copy-text'),
     rawHeadersDrawer: document.getElementById('raw-headers-drawer'),
@@ -1822,9 +1868,17 @@
   els.btnOpen.addEventListener('click', () => post({ action: 'open_file_dialog' }));
   els.btnOpenEmpty.addEventListener('click', () => post({ action: 'open_file_dialog' }));
   let latestReleaseUrl = 'https://github.com/marcocampan/mc-eml-viewer/releases/latest';
+  let isPinned = false;
 
   els.btnAssociate.addEventListener('click', () => post({ action: 'associate_eml' }));
   els.btnAssociateEmpty.addEventListener('click', () => post({ action: 'associate_eml' }));
+  els.btnPin.addEventListener('click', () => {
+    isPinned = !isPinned;
+    post({ action: 'set_always_on_top', enabled: isPinned });
+  });
+  els.btnOpenMailClient.addEventListener('click', () => {
+    post({ action: 'open_in_mail_client' });
+  });
   els.btnTheme.addEventListener('click', toggleTheme);
 
   els.btnSettings.addEventListener('click', () => els.settingsModal.classList.add('open'));
@@ -2007,6 +2061,13 @@
       if (settings && typeof settings.check_updates_on_startup === 'boolean') {
         els.chkAutoUpdate.checked = settings.check_updates_on_startup;
       }
+    },
+    setPinned(active) {
+      isPinned = !!active;
+      els.btnPin.classList.toggle('active', isPinned);
+      els.btnPin.title = isPinned
+        ? 'Finestra bloccata in primo piano — clicca per sbloccare'
+        : 'Mantieni finestra sempre in primo piano';
     },
     onUpdateResult(result) {
       els.btnCheckUpdates.disabled = false;
